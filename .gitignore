@@ -13,3 +13,15 @@ __pycache__/
 # Python virtual environments
 .venv/
 venv/
+
+# VS Code local caches & databases
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# ROS 2 build artifacts
+build/
+install/
+log/
