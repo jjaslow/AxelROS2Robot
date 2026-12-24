@@ -1,0 +1,38 @@
+<plugins>
+  <gazebo reference="DCW2">
+
+    <sensor name="rgb_camera" type="camera">
+
+      <pose>0 0 0 0 0 0</pose>
+      <always_on>true</always_on>
+      <update_rate>15</update_rate>
+      <visualize>true</visualize>
+
+      <camera>
+        <horizontal_fov>1.1725</horizontal_fov>
+
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+
+        <clip>
+          <near>0.02</near>
+          <far>10.0</far>
+        </clip>
+      </camera>
+
+      <plugin name="axel_rgb_camera"
+              filename="libgazebo_ros_camera.so">
+        <ros>
+          <namespace>/camera</namespace>
+        </ros>
+        <camera_name>color</camera_name>
+        <frame_name>DCW2</frame_name>
+      </plugin>
+
+    </sensor>
+
+  </gazebo>
+</plugins>

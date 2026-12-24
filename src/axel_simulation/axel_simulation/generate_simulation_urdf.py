@@ -30,6 +30,11 @@ def generate_simulation_urdf(
         config_path / 'urdf' / 'plugins' / 'dual_lidar.xml'
     )
 
+    add_plugins(
+        root, 
+        config_path / 'urdf' / 'plugins' / 'rgb_camera.xml'
+    )
+
     ET.indent(root, space='  ')
 
     return ET.tostring(root, encoding='unicode')

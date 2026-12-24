@@ -15,6 +15,11 @@
   <depend>nav_msgs</depend>
   <depend>std_msgs</depend>
   <depend>tf2_ros</depend>
+  <depend>cv_bridge</depend>
+  <depend>ament_cmake</depend>
+  <depend>ament_cmake_python</depend>
+  <depend>ament_lint_auto</depend>
+  <depend>ament_lint_common</depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

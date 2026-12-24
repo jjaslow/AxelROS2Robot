@@ -24,6 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
+            'block_detector = my_py_pkg.block_detector:main',
         ],
     },
 )
