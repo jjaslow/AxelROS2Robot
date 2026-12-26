@@ -197,17 +197,24 @@ class BlockDetector(Node):
 
     def default_arm_position(self):
         # This function can be used to set the arm to a default position if needed
+        self.block_arm_publisher = self.create_publisher(ArmJoints, "/arm6_joints", 10)
+        self._timer = self.create_timer(5, self.default_arm_position_callback)
+
+    def default_arm_position_callback(self):
+        if self.block_arm_publisher.get_subscription_count() == 0:
+            self.get_logger().warn("Waiting for arm subscriber")
+            return
+
         position = ArmJoints()
         position.joint1 = 90
         position.joint2 = 75
         position.joint3 = -55
         position.joint4 = 125
+        position.joint5 = 90
         position.joint6 = 90
-        position.joint3 = 90
-
-        self.block_arm_publisher = self.create_publisher(
-            ArmJoints, "/arm6_joints arm_msgs/msg/ArmJoints", 10
-        )
+        position.time = 1500
+        self.block_arm_publisher.publish(position)
+        self._timer.cancel()
 
 
 def main(args=None):
