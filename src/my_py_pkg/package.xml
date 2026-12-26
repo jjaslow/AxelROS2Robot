@@ -1,4 +1,4 @@
-<?xml version="1.0"?>
+c<?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>my_py_pkg</name>
@@ -9,11 +9,12 @@
 
   <depend>rclpy</depend>
   <depend>geometry_msgs</depend>
+  <depend>std_msgs</depend>
   <depend>sensor_msgs</depend>
   <depend>arm_msgs</depend>
   <depend>yahboomcar_msgs</depend>
   <depend>nav_msgs</depend>
-  <depend>std_msgs</depend>
+  <exec_depend>my_interfaces</exec_depend>
   <depend>tf2_ros</depend>
   <depend>cv_bridge</depend>
   <depend>ament_cmake</depend>
