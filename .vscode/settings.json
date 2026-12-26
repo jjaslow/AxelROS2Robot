@@ -18,6 +18,7 @@
         "/home/jjaslow/my_robot_ws/build/axel_simulation",
         "/home/jjaslow/my_robot_ws/install/axel_simulation/lib/python3.10/site-packages",
         "/opt/ros/humble/lib/python3.10/site-packages",
-        "/opt/ros/humble/local/lib/python3.10/dist-packages"
+        "/opt/ros/humble/local/lib/python3.10/dist-packages",
+        "/home/jjaslow/my_robot_ws/install/my_interfaces/local/lib/python3.10/dist-packages",
     ]
 }
