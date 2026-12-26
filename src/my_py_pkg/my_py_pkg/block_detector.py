@@ -107,8 +107,8 @@ class BlockDetector(Node):
             detection_msg.detected = True
             detection_msg.width = bounding_w
             detection_msg.height = bounding_h
-            detection_msg.center_x = bounding_x + bounding_w / 2
-            detection_msg.center_y = bounding_y + bounding_h / 2
+            detection_msg.center_x = bounding_x + bounding_w // 2
+            detection_msg.center_y = bounding_y + bounding_h // 2
             self.block_detected_publisher.publish(detection_msg)
 
             # Optional: Apply the mask to extract the colored region. Then add the bounding box for display

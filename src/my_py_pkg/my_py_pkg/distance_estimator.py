@@ -1,5 +1,7 @@
+import math
+
 import rclpy
-from geometry_msgs.msg import Vector3
+from geometry_msgs.msg import PointStamped
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
@@ -10,6 +12,13 @@ class DistanceEstimator(Node):
     def __init__(self):
         super().__init__("distance_estimator")
 
+        self.declare_parameter("block_width_inches", 1.0)
+        self.block_width_inches: float = (
+            self.get_parameter("block_width_inches").get_parameter_value().double_value
+        )
+
+        self.FOCAL_LENGTH = 481.803
+
         self.subscription = self.create_subscription(
             BlockDetection,
             "/block_detector/detection",
@@ -19,12 +28,48 @@ class DistanceEstimator(Node):
 
         # will be distance (ultimately in XZ, but just Z for now) info
         self._publisher = self.create_publisher(
-            Vector3, "/block_detector/distance_estimation", 10
+            PointStamped, "/block_detector/distance_estimation", 10
         )
 
     def block_message_callback(self, msg):
-        # Process the block detection message and estimate distance
-        pass
+        # time = msg.header.stamp
+
+        if not msg.detected:
+            self.get_logger().warn("Block not detected, cannot estimate distance.")
+            self.publish_invalid_distance(msg.header)
+            return
+
+        # TODO:: add if block isnt centered then rotate
+
+        distance = self.estimate_distance_meters(msg.width)
+
+        if not math.isfinite(distance) or distance <= 0.0:
+            # self.get_logger().warn("Distance estimation failed.")
+            self.publish_invalid_distance(msg.header)
+            return
+
+        self.publish_distance(distance, msg.header)
+
+    def estimate_distance_meters(self, block_width_in_pixels) -> float:
+        if block_width_in_pixels <= 0:
+            return 0
+
+        block_width_meters = self.block_width_inches * 0.0254
+        distance: float = (
+            block_width_meters * self.FOCAL_LENGTH
+        ) / block_width_in_pixels
+        return distance
+
+    def publish_invalid_distance(self, header):
+        self.publish_distance(0.0, header)
+
+    def publish_distance(self, distance: float, header):
+        distance_msg = PointStamped()
+        distance_msg.header = header
+        distance_msg.point.x = 0.0
+        distance_msg.point.y = 0.0
+        distance_msg.point.z = distance
+        self._publisher.publish(distance_msg)
 
 
 def main(args=None):
