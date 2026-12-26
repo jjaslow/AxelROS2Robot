@@ -198,12 +198,12 @@ class BlockDetector(Node):
     def default_arm_position(self):
         # This function can be used to set the arm to a default position if needed
         position = ArmJoints()
-        position.joint1 = 90.0
-        position.joint2 = 75.0
-        position.joint3 = -55.0
-        position.joint4 = 125.0
-        position.joint6 = 90.0
-        position.joint3 = 90.0
+        position.joint1 = 90
+        position.joint2 = 75
+        position.joint3 = -55
+        position.joint4 = 125
+        position.joint6 = 90
+        position.joint3 = 90
 
         self.block_arm_publisher = self.create_publisher(
             ArmJoints, "/arm6_joints arm_msgs/msg/ArmJoints", 10
