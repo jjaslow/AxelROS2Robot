@@ -77,11 +77,9 @@ class BlockDetector(Node):
             # Convert the ROS Image message to a CV2 image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
             self.latest_frame = cv_image
+            self.latest_result = np.zeros_like(self.latest_frame)
 
-            if (
-                self.target_color_name is None
-                or self.target_color_name.lower() == "none"
-            ):
+            if self.target_color_value is None:
                 detection_msg.error = True
                 self.block_detected_publisher.publish(detection_msg)
                 return
@@ -101,9 +99,6 @@ class BlockDetector(Node):
             contours, _ = cv2.findContours(
                 mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
             )
-
-            # Just save live feed to a frame; do NOT call cv2.imshow here
-            self.latest_result = np.zeros_like(self.latest_frame)
 
             # find the largest contour by area
             largestContour = max(contours, key=cv2.contourArea) if contours else None
@@ -158,14 +153,16 @@ class BlockDetector(Node):
             return
 
     def gui_loop(self):
-        if self.latest_frame is not None and self.latest_result is not None:
+        if self.latest_frame is not None:
             # Optional: draw a small white dot at the center pixel being sampled
             display_frame = self.latest_frame.copy()
             h, w, _ = display_frame.shape
             cv2.circle(display_frame, (w // 2, h // 2), 5, (255, 255, 255), 1)
             cv2.imshow("Camera Feed", display_frame)
+        if self.latest_result is not None:
             cv2.imshow("Mask Result", self.latest_result)
-            cv2.waitKey(1)
+
+        cv2.waitKey(1)
 
     def get_hsv_limits(self, bgr_color, h_tol=10, s_tol=175, v_tol=205):
         # 1. Convert single BGR color to a 1x1 pixel array and transform to HSV
