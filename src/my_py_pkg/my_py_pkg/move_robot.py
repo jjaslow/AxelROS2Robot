@@ -21,6 +21,7 @@ class MoveRobot(Node):
         self.declare_parameter("target_distance_inches", 6.0)
         self.declare_parameter("distance_tolerance_inches", 0.25)
         self.declare_parameter("linear_speed", 0.05)
+        self.declare_parameter("angular_speed", 0.05)
 
         self.target_distance_inches: float = (
             self.get_parameter("target_distance_inches")
@@ -34,6 +35,9 @@ class MoveRobot(Node):
         )
         self.linear_speed: float = (
             self.get_parameter("linear_speed").get_parameter_value().double_value
+        )
+        self.angular_speed: float = (
+            self.get_parameter("angular_speed").get_parameter_value().double_value
         )
 
         self._last_time_stamp: Time = self.get_clock().now()
@@ -50,6 +54,7 @@ class MoveRobot(Node):
 
         twist_msg = Twist()
 
+        rotation = msg.point.y
         distance = msg.point.z
         deadzone_max = (
             self.target_distance_inches + self.distance_tolerance_inches
@@ -59,7 +64,9 @@ class MoveRobot(Node):
         ) * 0.0254
 
         # Process the distance estimation message and control robot movement
-        if not math.isfinite(distance) or distance <= 0.0:
+        if rotation > 0:
+            twist_msg.angular.z = math.copysign(self.angular_speed, rotation)
+        elif not math.isfinite(distance) or distance <= 0.0:
             twist_msg.linear.x = 0.0
         elif (
             distance > deadzone_max

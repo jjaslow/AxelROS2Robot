@@ -35,24 +35,34 @@ class DistanceEstimator(Node):
             "Node initialized. Subscribed to /block_detector/detection and publishing to /block_detector/distance_estimation."
         )
 
-    def block_message_callback(self, msg):
+    def block_message_callback(self, msg: BlockDetection):
         # time = msg.header.stamp
 
-        if not msg.detected:
-            self.get_logger().warn("Block not detected, cannot estimate distance.")
+        if msg.error:
+            self.get_logger().warn(
+                "Detection error occurred, cannot estimate distance."
+            )
             self.publish_invalid_distance(msg.header)
             return
 
-        # TODO:: add if block isnt centered then Estimate horizontal displacement of the block
+        horizontal_error = msg.block_center_x - (msg.image_width // 2)
+        distance = self.estimate_distance_meters(msg.block_width)
 
-        distance = self.estimate_distance_meters(msg.width)
+        if horizontal_error > 20 or msg.detected is False:
+            # rotate right
+            self.publish_distance(0, -1.0, msg.header)
+            return
+        if horizontal_error < -20:
+            # rotate left
+            self.publish_distance(0, 1.0, msg.header)
+            return
 
         if not math.isfinite(distance) or distance <= 0.0:
             # self.get_logger().warn("Distance estimation failed.")
             self.publish_invalid_distance(msg.header)
             return
 
-        self.publish_distance(distance, msg.header)
+        self.publish_distance(distance, 0.0, msg.header)
 
     def estimate_distance_meters(self, block_width_in_pixels) -> float:
         if block_width_in_pixels <= 0:
@@ -65,13 +75,13 @@ class DistanceEstimator(Node):
         return distance
 
     def publish_invalid_distance(self, header):
-        self.publish_distance(0.0, header)
+        self.publish_distance(0.0, 0.0, header)
 
-    def publish_distance(self, distance: float, header):
+    def publish_distance(self, distance: float, rotation: float, header):
         distance_msg = PointStamped()
         distance_msg.header = header
         distance_msg.point.x = 0.0
-        distance_msg.point.y = 0.0
+        distance_msg.point.y = rotation
         distance_msg.point.z = distance
         self._publisher.publish(distance_msg)
 

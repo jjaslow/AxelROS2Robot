@@ -7,6 +7,7 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 
 from my_interfaces.msg import BlockDetection
 
@@ -20,6 +21,8 @@ class BlockDetector(Node):
         self.bridge = CvBridge()
         self.latest_frame = None
         self.latest_result = None
+        self.target_color_name = None
+        self.target_color_value = None
 
         self.subscription = self.create_subscription(
             Image,
@@ -27,7 +30,13 @@ class BlockDetector(Node):
             self.image_callback,
             qos_profile_sensor_data,
         )
-        # interface show sensor_msgs/msg/Image
+
+        self.subscription = self.create_subscription(
+            String,
+            "/block_detector/target_color",
+            self.target_color_callback,
+            10,
+        )
 
         self.block_detected_publisher = self.create_publisher(
             BlockDetection, "/block_detector/detection", 10
@@ -40,36 +49,53 @@ class BlockDetector(Node):
             "Node initialized. Subscribed to /camera/color/image_raw and publishing to /block_detector/detection."
         )
 
+    def target_color_callback(self, msg: String):
+        self.target_color_name = msg.data.lower()
+        self.get_logger().info(f"Target color set to: {self.target_color_name}")
+
+        if self.target_color_name is None or self.target_color_name.lower() == "none":
+            self.target_color_value = None
+        elif self.target_color_name.lower() == "red":
+            self.target_color_value = (0, 0, 255)  # BGR for red
+        elif self.target_color_name.lower() == "green":
+            self.target_color_value = (0, 255, 0)  # BGR for green
+        elif self.target_color_name.lower() == "blue":
+            self.target_color_value = (255, 0, 0)  # BGR for blue
+        elif self.target_color_name.lower() == "yellow":
+            self.target_color_value = (255, 255, 0)  # BGR for yellow
+        else:
+            self.get_logger().warn(
+                f"Unknown color '{self.target_color_name}' received. No detection will be performed."
+            )
+            self.target_color_value = None
+
     def image_callback(self, msg: Image):
-        # Print the image width, height and encoding from the message
-        # self.get_logger().info(f'Image received: width={msg.width}, height={msg.height}, encoding={msg.encoding}, frameId={msg.header.frame_id}')
         detection_msg = BlockDetection()
         detection_msg.header = msg.header  # copies both stamp and frame_id
+
         try:
             # Convert the ROS Image message to a CV2 image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
+            self.latest_frame = cv_image
 
-            # Get the color of the center pixel
-            y = msg.height // 2
-            x = msg.width // 2
-            # we can sample single pixel color
-            # center_pixel_color = cv_image[y, x]
-            # better to use a sampling of a 5x5 pixel patch around the center pixel
-            patch = cv_image[y - 2 : y + 3, x - 2 : x + 3]
-            # average color of the patch
-            avg_color = np.mean(patch, axis=(0, 1)).astype(np.uint8)
+            if (
+                self.target_color_name is None
+                or self.target_color_name.lower() == "none"
+            ):
+                return
 
-            # Get the HSV limits for the center pixel color
             # Convert the BGR image to HSV color space for masking
-            hsv = cv2.cvtColor(cv_image, cv2.COLOR_BGR2HSV)
+            hsv = cv2.cvtColor(self.target_color_value, cv2.COLOR_BGR2HSV)
             # merged into for loop below to handle red wrap-around
-            # lower, upper = self.get_hsv_limits(avg_color)
+            lower, upper = self.get_hsv_limits(self.target_color_value)
 
             # Create the binary mask (255 = in range, 0 = out of range)
-            # mask = cv2.inRange(hsv, lower, upper)  # was the single version, now we handle red wrap-around with multiple ranges
-            mask: np.ndarray = np.zeros(hsv.shape[:2], dtype=np.uint8)
-            for lower, upper in self.get_hsv_limits(avg_color):
-                mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lower, upper))
+            mask = cv2.inRange(
+                hsv, lower, upper
+            )  # was the single version, now we handle red wrap-around with multiple ranges
+            # mask: np.ndarray = np.zeros(hsv.shape[:2], dtype=np.uint8)
+            # for lower, upper in self.get_hsv_limits(self.target_color_value):
+            #    mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lower, upper))
 
             # Get the size of the mask
             contours, _ = cv2.findContours(
@@ -77,25 +103,12 @@ class BlockDetector(Node):
             )
 
             # Just save live feed to a frame; do NOT call cv2.imshow here
-            self.latest_frame = cv_image
             self.latest_result = np.zeros_like(self.latest_frame)
 
             # find the largest contour by area
             largestContour = max(contours, key=cv2.contourArea) if contours else None
 
             if largestContour is None:  # if no contours
-                self.get_logger().info(
-                    f"CenterPixelColor: R:{avg_color[2]}, G:{avg_color[1]}, B:{avg_color[0]}, NO contours detected"
-                )
-                detection_msg.detected = False
-                self.block_detected_publisher.publish(detection_msg)
-                return
-
-            largestSize = cv2.contourArea(largestContour)
-            if largestSize < 500:  # largest contour is too small
-                self.get_logger().info(
-                    f"CenterPixelColor: R:{avg_color[2]}, G:{avg_color[1]}, B:{avg_color[0]}, SMALL contours detected: max:{largestSize}"
-                )
                 detection_msg.detected = False
                 self.block_detected_publisher.publish(detection_msg)
                 return
@@ -103,13 +116,16 @@ class BlockDetector(Node):
             bounding_x, bounding_y, bounding_w, bounding_h = cv2.boundingRect(
                 largestContour
             )
+            largestSize = cv2.contourArea(largestContour)
 
             # publish the message with the bounding box info
-            detection_msg.detected = True
-            detection_msg.width = bounding_w
-            detection_msg.height = bounding_h
-            detection_msg.center_x = bounding_x + bounding_w // 2
-            detection_msg.center_y = bounding_y + bounding_h // 2
+            detection_msg.detected = largestSize > 250
+            detection_msg.image_width = msg.width
+            detection_msg.image_height = msg.height
+            detection_msg.block_width = bounding_w
+            detection_msg.block_height = bounding_h
+            detection_msg.block_center_x = bounding_x + bounding_w // 2
+            detection_msg.block_center_y = bounding_y + bounding_h // 2
             self.block_detected_publisher.publish(detection_msg)
 
             # Optional: Apply the mask to extract the colored region. Then add the bounding box for display
@@ -133,12 +149,11 @@ class BlockDetector(Node):
             )
             self.latest_result = result
 
-            self.get_logger().info(
-                f"CenterPixelColor: R:{avg_color[2]}, G:{avg_color[1]}, B:{avg_color[0]}, largest {largestSize}/{bounding_w}/{bounding_h}"
-            )
+            # self.get_logger().info(f"Largest contour {largestSize}/{bounding_w}/{bounding_h}"
         except CvBridgeError as e:
             self.get_logger().error(f"Error converting image: {e}")
             detection_msg.detected = False
+            detection_msg.error = True
             self.block_detected_publisher.publish(detection_msg)
             return
 
