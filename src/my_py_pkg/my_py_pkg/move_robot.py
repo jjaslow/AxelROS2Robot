@@ -1,6 +1,7 @@
+import math
+
 import rclpy
 from geometry_msgs.msg import PointStamped, Twist
-from rclpy.duration import Duration
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time
@@ -17,6 +18,24 @@ class MoveRobot(Node):
             10,
         )
 
+        self.declare_parameter("target_distance_inches", 6.0)
+        self.declare_parameter("distance_tolerance_inches", 0.25)
+        self.declare_parameter("linear_speed", 0.05)
+
+        self.target_distance_inches: float = (
+            self.get_parameter("target_distance_inches")
+            .get_parameter_value()
+            .double_value
+        )
+        self.distance_tolerance_inches: float = (
+            self.get_parameter("distance_tolerance_inches")
+            .get_parameter_value()
+            .double_value
+        )
+        self.linear_speed: float = (
+            self.get_parameter("linear_speed").get_parameter_value().double_value
+        )
+
         self._last_time_stamp: Time = self.get_clock().now()
 
         self._publisher = self.create_publisher(Twist, "/cmd_vel", 10)
@@ -27,9 +46,29 @@ class MoveRobot(Node):
 
         twist_msg = Twist()
 
+        distance = msg.point.z
+        deadzone_max = (
+            self.target_distance_inches + self.distance_tolerance_inches
+        ) * 0.0254
+        deadzone_min = (
+            self.target_distance_inches - self.distance_tolerance_inches
+        ) * 0.0254
+
         # Process the distance estimation message and control robot movement
-        if msg.point.z > 0:
-            twist_msg.linear.x = 0.05  # Move forward at 0.05 m/s
+        if not math.isfinite(distance) or distance <= 0.0:
+            twist_msg.linear.x = 0.0
+        elif (
+            distance > deadzone_max
+        ):  # If the block is farther than the target distance + tolerance
+            twist_msg.linear.x = self.linear_speed  # Move forward at 0.05 m/s
+        elif (
+            distance < deadzone_min
+        ):  # If the block is closer than the target distance - tolerance
+            twist_msg.linear.x = (
+                -self.linear_speed
+            )  # Move backward at 0.05 m/s if the block is too close
+        else:
+            twist_msg.linear.x = 0.0  # Stop if the block is at the desired distance
 
         self._publisher.publish(twist_msg)
 
@@ -37,7 +76,8 @@ class MoveRobot(Node):
         now = self.get_clock().now()
         if (now - self._last_time_stamp).nanoseconds > 500_000_000:  # .5 second
             self.get_logger().warn(
-                "No distance estimation message received for over .5 second. Stopping the robot."
+                "No distance estimation message received for over .5 second. Stopping the robot.",
+                throttle_duration_sec=2.0,
             )
             twist_msg = Twist()
             self._publisher.publish(twist_msg)
@@ -56,8 +96,9 @@ def main(args=None):
     finally:
         # Stop the robot by publishing a zero Twist message
         if node is not None:
-            twist_msg = Twist()
-            node._publisher.publish(twist_msg)
+            if rclpy.ok():
+                twist_msg = Twist()
+                node._publisher.publish(twist_msg)
             node.destroy_node()
         rclpy.try_shutdown()
 

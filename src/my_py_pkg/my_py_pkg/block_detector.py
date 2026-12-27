@@ -39,10 +39,9 @@ class BlockDetector(Node):
     def image_callback(self, msg: Image):
         # Print the image width, height and encoding from the message
         # self.get_logger().info(f'Image received: width={msg.width}, height={msg.height}, encoding={msg.encoding}, frameId={msg.header.frame_id}')
+        detection_msg = BlockDetection()
+        detection_msg.header = msg.header  # copies both stamp and frame_id
         try:
-            detection_msg = BlockDetection()
-            detection_msg.header = msg.header  # copies both stamp and frame_id
-
             # Convert the ROS Image message to a CV2 image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
 
@@ -135,6 +134,8 @@ class BlockDetector(Node):
             )
         except CvBridgeError as e:
             self.get_logger().error(f"Error converting image: {e}")
+            detection_msg.detected = False
+            self.block_detected_publisher.publish(detection_msg)
             return
 
     def gui_loop(self):
