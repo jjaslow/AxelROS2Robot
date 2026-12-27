@@ -50,12 +50,12 @@ class DistanceEstimator(Node):
 
         if msg.detected is False:
             # rotate right
-            self.publish_distance(0, -1.0, msg.header)
+            self.publish_distance(0.0, -1.0, msg.header)
             return
 
-        if horizontal_error != 0.0:
+        if abs(horizontal_error) > 20:
             # rotate towards
-            self.publish_distance(0, horizontal_error, msg.header)
+            self.publish_distance(0.0, horizontal_error, msg.header)
             return
 
         if not math.isfinite(distance) or distance <= 0.0:
@@ -82,8 +82,8 @@ class DistanceEstimator(Node):
         distance_msg = PointStamped()
         distance_msg.header = header
         distance_msg.point.x = 0.0
-        distance_msg.point.y = rotation
-        distance_msg.point.z = distance
+        distance_msg.point.y = float(rotation)
+        distance_msg.point.z = float(distance)
         self._publisher.publish(distance_msg)
 
 

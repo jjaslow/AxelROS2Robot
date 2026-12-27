@@ -89,7 +89,7 @@ class BlockDetector(Node):
             # Convert the BGR image to HSV color space for masking
             hsv = cv2.cvtColor(cv_image, cv2.COLOR_BGR2HSV)
             # merged into for loop below to handle red wrap-around
-            lower, upper = self.get_hsv_limits(self.target_color_value)
+            # lower, upper = self.get_hsv_limits(self.target_color_value)
 
             # Create the binary mask (255 = in range, 0 = out of range)
             # mask = cv2.inRange(hsv, lower, upper)  # was the single version, now we handle red wrap-around with multiple ranges
