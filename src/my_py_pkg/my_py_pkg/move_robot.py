@@ -41,6 +41,10 @@ class MoveRobot(Node):
         self._publisher = self.create_publisher(Twist, "/cmd_vel", 10)
         self._timer = self.create_timer(0.1, self.watchDog_timer_callback)
 
+        self.get_logger().info(
+            "Node initialized. Subscribed to /block_detector/distance_estimation and publishing to /cmd_vel."
+        )
+
     def block_distance_callback(self, msg: PointStamped):
         self._last_time_stamp = self.get_clock().now()
 

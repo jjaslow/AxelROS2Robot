@@ -36,6 +36,10 @@ class BlockDetector(Node):
         # Run GUI updates safely on a 30Hz timer instead of inside the callback
         self.timer = self.create_timer(0.033, self.gui_loop)
 
+        self.get_logger().info(
+            "Node initialized. Subscribed to /camera/color/image_raw and publishing to /block_detector/detection."
+        )
+
     def image_callback(self, msg: Image):
         # Print the image width, height and encoding from the message
         # self.get_logger().info(f'Image received: width={msg.width}, height={msg.height}, encoding={msg.encoding}, frameId={msg.header.frame_id}')

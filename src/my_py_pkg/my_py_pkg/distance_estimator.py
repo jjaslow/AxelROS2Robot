@@ -31,6 +31,10 @@ class DistanceEstimator(Node):
             PointStamped, "/block_detector/distance_estimation", 10
         )
 
+        self.get_logger().info(
+            "Node initialized. Subscribed to /block_detector/detection and publishing to /block_detector/distance_estimation."
+        )
+
     def block_message_callback(self, msg):
         # time = msg.header.stamp
 
