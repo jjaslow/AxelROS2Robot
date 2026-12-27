@@ -41,6 +41,7 @@ class BlockDetector(Node):
         # self.get_logger().info(f'Image received: width={msg.width}, height={msg.height}, encoding={msg.encoding}, frameId={msg.header.frame_id}')
         try:
             detection_msg = BlockDetection()
+            detection_msg.header = msg.header  # copies both stamp and frame_id
 
             # Convert the ROS Image message to a CV2 image
             cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding="bgr8")
@@ -83,7 +84,6 @@ class BlockDetector(Node):
                 self.get_logger().info(
                     f"CenterPixelColor: R:{avg_color[2]}, G:{avg_color[1]}, B:{avg_color[0]}, NO contours detected"
                 )
-                detection_msg.header = msg.header  # copies both stamp and frame_id
                 detection_msg.detected = False
                 self.block_detected_publisher.publish(detection_msg)
                 return
@@ -93,7 +93,6 @@ class BlockDetector(Node):
                 self.get_logger().info(
                     f"CenterPixelColor: R:{avg_color[2]}, G:{avg_color[1]}, B:{avg_color[0]}, SMALL contours detected: max:{largestSize}"
                 )
-                detection_msg.header = msg.header  # copies both stamp and frame_id
                 detection_msg.detected = False
                 self.block_detected_publisher.publish(detection_msg)
                 return
@@ -103,7 +102,6 @@ class BlockDetector(Node):
             )
 
             # publish the message with the bounding box info
-            detection_msg.header = msg.header  # copies both stamp and frame_id
             detection_msg.detected = True
             detection_msg.width = bounding_w
             detection_msg.height = bounding_h

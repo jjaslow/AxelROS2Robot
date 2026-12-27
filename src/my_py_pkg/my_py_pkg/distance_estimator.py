@@ -39,7 +39,7 @@ class DistanceEstimator(Node):
             self.publish_invalid_distance(msg.header)
             return
 
-        # TODO:: add if block isnt centered then rotate
+        # TODO:: add if block isnt centered then Estimate horizontal displacement of the block
 
         distance = self.estimate_distance_meters(msg.width)
 
