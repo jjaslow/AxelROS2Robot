@@ -45,16 +45,17 @@ class DistanceEstimator(Node):
             self.publish_invalid_distance(msg.header)
             return
 
-        horizontal_error = msg.block_center_x - (msg.image_width // 2)
+        horizontal_error = (msg.image_width // 2) - msg.block_center_x
         distance = self.estimate_distance_meters(msg.block_width)
 
-        if horizontal_error > 20 or msg.detected is False:
+        if msg.detected is False:
             # rotate right
             self.publish_distance(0, -1.0, msg.header)
             return
-        if horizontal_error < -20:
-            # rotate left
-            self.publish_distance(0, 1.0, msg.header)
+
+        if horizontal_error != 0.0:
+            # rotate towards
+            self.publish_distance(0, horizontal_error, msg.header)
             return
 
         if not math.isfinite(distance) or distance <= 0.0:

@@ -24,14 +24,14 @@ class BlockDetector(Node):
         self.target_color_name = None
         self.target_color_value = None
 
-        self.subscription = self.create_subscription(
+        self.image_subscription = self.create_subscription(
             Image,
             "/camera/color/image_raw",
             self.image_callback,
             qos_profile_sensor_data,
         )
 
-        self.subscription = self.create_subscription(
+        self.color_subscription = self.create_subscription(
             String,
             "/block_detector/target_color",
             self.target_color_callback,
@@ -62,7 +62,7 @@ class BlockDetector(Node):
         elif self.target_color_name.lower() == "blue":
             self.target_color_value = (255, 0, 0)  # BGR for blue
         elif self.target_color_name.lower() == "yellow":
-            self.target_color_value = (255, 255, 0)  # BGR for yellow
+            self.target_color_value = (0, 255, 255)  # BGR for yellow
         else:
             self.get_logger().warn(
                 f"Unknown color '{self.target_color_name}' received. No detection will be performed."
@@ -82,20 +82,20 @@ class BlockDetector(Node):
                 self.target_color_name is None
                 or self.target_color_name.lower() == "none"
             ):
+                detection_msg.error = True
+                self.block_detected_publisher.publish(detection_msg)
                 return
 
             # Convert the BGR image to HSV color space for masking
-            hsv = cv2.cvtColor(self.target_color_value, cv2.COLOR_BGR2HSV)
+            hsv = cv2.cvtColor(cv_image, cv2.COLOR_BGR2HSV)
             # merged into for loop below to handle red wrap-around
             lower, upper = self.get_hsv_limits(self.target_color_value)
 
             # Create the binary mask (255 = in range, 0 = out of range)
-            mask = cv2.inRange(
-                hsv, lower, upper
-            )  # was the single version, now we handle red wrap-around with multiple ranges
-            # mask: np.ndarray = np.zeros(hsv.shape[:2], dtype=np.uint8)
-            # for lower, upper in self.get_hsv_limits(self.target_color_value):
-            #    mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lower, upper))
+            # mask = cv2.inRange(hsv, lower, upper)  # was the single version, now we handle red wrap-around with multiple ranges
+            mask: np.ndarray = np.zeros(hsv.shape[:2], dtype=np.uint8)
+            for lower, upper in self.get_hsv_limits(self.target_color_value):
+                mask = cv2.bitwise_or(mask, cv2.inRange(hsv, lower, upper))
 
             # Get the size of the mask
             contours, _ = cv2.findContours(
@@ -167,7 +167,7 @@ class BlockDetector(Node):
             cv2.imshow("Mask Result", self.latest_result)
             cv2.waitKey(1)
 
-    def get_hsv_limits(self, bgr_color, h_tol=10, s_tol=60, v_tol=70):
+    def get_hsv_limits(self, bgr_color, h_tol=10, s_tol=175, v_tol=205):
         # 1. Convert single BGR color to a 1x1 pixel array and transform to HSV
         bgr_pixel = np.array([[bgr_color]], dtype=np.uint8)
         hsv_pixel = cv2.cvtColor(bgr_pixel, cv2.COLOR_BGR2HSV)[0][0]
