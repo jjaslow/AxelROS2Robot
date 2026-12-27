@@ -21,8 +21,8 @@ class BlockDetector(Node):
         self.bridge = CvBridge()
         self.latest_frame = None
         self.latest_result = None
-        self.target_color_name = None
-        self.target_color_value = None
+        self.target_color_name = "Red"
+        self.target_color_value = (0, 0, 255)
 
         self.image_subscription = self.create_subscription(
             Image,
