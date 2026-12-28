@@ -1,9 +1,11 @@
 import math
+import time
 
 import rclpy
 from geometry_msgs.msg import PointStamped, Twist
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
 from rclpy.time import Time
 
 
@@ -95,7 +97,7 @@ class MoveRobot(Node):
 
 
 def main(args=None):
-    rclpy.init(args=args)
+    rclpy.init(args=args, signal_handler_options=SignalHandlerOptions.NO)
     node = MoveRobot()
 
     try:
@@ -105,12 +107,17 @@ def main(args=None):
         pass
 
     finally:
-        # Stop the robot by publishing a zero Twist message
         if node is not None:
             if rclpy.ok():
-                twist_msg = Twist()
-                node._publisher.publish(twist_msg)
+                node.get_logger().info("Stopping robot before shutdown")
+
+                # Send several stop commands before destroying the node
+                for _ in range(5):
+                    node._publisher.publish(Twist())
+                    time.sleep(0.1)
+
             node.destroy_node()
+
         rclpy.try_shutdown()
 
 
