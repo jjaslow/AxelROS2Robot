@@ -4,6 +4,7 @@ import tkinter as tk
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
 from std_msgs.msg import Bool, String
 
@@ -18,8 +19,13 @@ class ColorPicker(Node):
             String, "/block_detector/target_color", 10
         )
 
+        ready_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
         self.subscription = self.create_subscription(
-            Bool, "/arm_controller/ready", self.arm_ready_callback, 10
+            Bool,
+            "/arm_controller/ready",
+            self.arm_ready_callback,
+            ready_qos,
         )
 
         self._arm_ready = False

@@ -1,7 +1,6 @@
 import cv2
 import numpy as np
 import rclpy
-from arm_msgs.msg import ArmJoints
 from cv_bridge import CvBridge, CvBridgeError
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
@@ -16,13 +15,11 @@ class BlockDetector(Node):
     def __init__(self):
         super().__init__("block_detector")
 
-        self.default_arm_position()
-
         self.bridge = CvBridge()
         self.latest_frame = None
         self.latest_result = None
-        self.target_color_name = "Red"
-        self.target_color_value = (0, 0, 255)
+        self.target_color_name = "none"
+        self.target_color_value = None
 
         self.image_subscription = self.create_subscription(
             Image,
@@ -215,27 +212,6 @@ class BlockDetector(Node):
                 np.array([h + h_tol, max_s, max_v], dtype=np.uint8),
             )
         ]
-
-    def default_arm_position(self):
-        # This function can be used to set the arm to a default position if needed
-        self.block_arm_publisher = self.create_publisher(ArmJoints, "/arm6_joints", 10)
-        self._timer = self.create_timer(5, self.default_arm_position_callback)
-
-    def default_arm_position_callback(self):
-        if self.block_arm_publisher.get_subscription_count() == 0:
-            self.get_logger().warn("Waiting for arm subscriber")
-            return
-
-        position = ArmJoints()
-        position.joint1 = 90
-        position.joint2 = 75
-        position.joint3 = -55
-        position.joint4 = 125
-        position.joint5 = 90
-        position.joint6 = 90
-        position.time = 1500
-        self.block_arm_publisher.publish(position)
-        self._timer.cancel()
 
 
 def main(args=None):
