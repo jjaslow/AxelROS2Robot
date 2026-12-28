@@ -29,6 +29,8 @@ setup(
             "block_detector = my_py_pkg.block_detector:main",
             "distance_estimator = my_py_pkg.distance_estimator:main",
             "move_robot = my_py_pkg.move_robot:main",
+            "arm_controller = my_py_pkg.arm_controller:main",
+            "color_picker = my_py_pkg.color_picker:main",
         ],
     },
 )

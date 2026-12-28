@@ -51,5 +51,15 @@ def generate_launch_description():
                 executable="move_robot",
                 output="screen",
             ),
+            Node(
+                package="my_py_pkg",
+                executable="arm_controller",
+                output="screen",
+            ),
+            Node(
+                package="my_py_pkg",
+                executable="color_picker",
+                output="screen",
+            ),
         ]
     )

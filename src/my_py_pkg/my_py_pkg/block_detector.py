@@ -154,12 +154,24 @@ class BlockDetector(Node):
             # Optional: draw a small white dot at the center pixel being sampled
             display_frame = self.latest_frame.copy()
             h, w, _ = display_frame.shape
-            cv2.line(display_frame, (w // 2, 0), (w // 2, h), 2, cv2.LINE_8)
             cv2.line(
-                display_frame, ((w // 2) - 20, 0), ((w // 2) - 20, h), 1, cv2.LINE_AA
+                display_frame, (w // 2, 0), (w // 2, h), (255, 255, 255), 2, cv2.LINE_8
             )
             cv2.line(
-                display_frame, ((w // 2) + 20, 0), ((w // 2) + 20, h), 1, cv2.LINE_AA
+                display_frame,
+                ((w // 2) - 20, 0),
+                ((w // 2) - 20, h),
+                (0, 255, 0),
+                1,
+                cv2.LINE_AA,
+            )
+            cv2.line(
+                display_frame,
+                ((w // 2) + 20, 0),
+                ((w // 2) + 20, h),
+                (0, 255, 0),
+                1,
+                cv2.LINE_AA,
             )
             cv2.imshow("Camera Feed", display_frame)
         if self.latest_result is not None:
