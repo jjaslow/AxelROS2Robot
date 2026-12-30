@@ -1,11 +1,9 @@
-from collections.abc import Callable
-
 import rclpy
 from arm_msgs.msg import ArmJoints
-from rclpy.executors import ExternalShutdownException
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from rclpy.timer import Timer
+from rclpy.task import Future
 from std_msgs.msg import Bool
 
 
@@ -19,6 +17,10 @@ class ArmController(Node):
             Bool, "/arm_controller/ready", ready_qos
         )
 
+        self.arm_holding_publisher = self.create_publisher(
+            Bool, "/arm_controller/holding", ready_qos
+        )
+
         self.position_arm_publisher = self.create_publisher(
             ArmJoints, "/arm6_joints", 10
         )
@@ -26,9 +28,77 @@ class ArmController(Node):
         self._is_moving = False
         self.ARM_MOVE_TIME_MS = 1500
         self.ARM_SETTLE_TIME_MS = 500
-        self.default_arm_position()
 
-    def default_arm_position(self):
+    async def grab_block(self):
+        # reach
+        position = self.stretch_arm_position()
+        position.joint6 = 60
+        await self.move_arm(position, False)
+
+        # grab
+        position = self.stretch_arm_position()
+        position.joint6 = 170
+        await self.move_arm(position, False)
+
+        # TODO move to some holding position. need new arm position
+        await self.move_arm(position, False)
+
+        self.publish_arm_holding(True)
+
+    async def drop_block(self):
+        # position for drop
+        # TODO: finalize drop position
+        position = ArmJoints()
+        await self.move_arm(position, False)
+
+        # TODO: open gripper to drop
+        position.joint6 = 60
+        await self.move_arm(position, False)
+
+        # TODO: might need to move up and around block (to not hit it)
+        await self.viewing_arm_position()
+
+        self.publish_arm_holding(False)
+
+    async def move_arm(self, position: ArmJoints, is_home: bool):
+        if self._is_moving:
+            self.get_logger().warn("Arm movement already in progress")
+            return
+
+        self._is_moving = True
+
+        try:
+            self.publish_arm_ready(False)
+
+            while self.position_arm_publisher.get_subscription_count() == 0:
+                await self.ros_sleep(0.125)
+
+            position.time = self.ARM_MOVE_TIME_MS
+            self.position_arm_publisher.publish(position)
+
+            await self.ros_sleep(
+                float((self.ARM_MOVE_TIME_MS + self.ARM_SETTLE_TIME_MS) / 1000.0)
+            )
+
+            if self.position_arm_publisher.get_subscription_count() == 0:
+                raise RuntimeError("Arm subscriber disconnected")
+
+            self.publish_arm_ready(is_home)
+
+        finally:
+            self._is_moving = False
+
+    def publish_arm_ready(self, ready: bool):
+        msg = Bool()
+        msg.data = ready
+        self.arm_ready_publisher.publish(msg)
+
+    def publish_arm_holding(self, holding: bool):
+        msg = Bool()
+        msg.data = holding
+        self.arm_holding_publisher.publish(msg)
+
+    async def viewing_arm_position(self):
         # Other maybe? ros2 topic pub /arm6_joints arm_msgs/msg/ArmJoints
         #  {"joint1: 90, joint2: -10, joint3: 0, joint4: 160, joint5: 90, joint6: 90, time: 1500"} --once
         position = ArmJoints()
@@ -39,7 +109,7 @@ class ArmController(Node):
         position.joint5 = 90
         position.joint6 = 90
 
-        self.move_arm(position, True)
+        await self.move_arm(position, True)
 
     def stretch_arm_position(self) -> ArmJoints:
         position = ArmJoints()
@@ -50,84 +120,39 @@ class ArmController(Node):
         position.joint5 = 90
         return position
 
-    def reach_arm_position(self):
-        position = self.stretch_arm_position()
-        position.joint6 = 60
+    async def ros_sleep(self, seconds: float):
+        """Non-blocking sleep using a ROS 2 one-shot timer and Future."""
+        future = Future()
 
-        self.move_arm(position, False)
+        def _on_done():
+            timer.cancel()
+            if not future.done():
+                future.set_result(None)
 
-    def grab_arm_position(self):
-        position = self.stretch_arm_position()
-        position.joint6 = 170
+        timer = self.create_timer(seconds, _on_done)
 
-        self.move_arm(position, False)
-
-    def drop_arm_position(self):
-        # TODO: finalize drop position
-        position = ArmJoints()
-        self.move_arm(position, False)
-
-        # TODO: open gripper to drop position
-        self.move_arm(position, False)
-
-        self.default_arm_position()
-
-    def move_arm(self, position: ArmJoints, home: bool):
-        if self._is_moving:
-            self.get_logger().warn("Arm movement already in progress")
-            return
-
-        self._is_moving = True
-
-        self.publish_ready(False)
-
-        position.time = self.ARM_MOVE_TIME_MS
-
-        self._move_timer = self.create_timer(
-            0.125,
-            lambda: self.arm_callback(
-                self._move_timer, lambda: self.do_move_arm(position, home)
-            ),
-        )
-
-    def do_move_arm(self, position: ArmJoints, home: bool):
-        self.position_arm_publisher.publish(position)
-
-        self._moved_timer = self.create_timer(
-            (self.ARM_MOVE_TIME_MS + self.ARM_SETTLE_TIME_MS) / 1000.0,
-            lambda: self.arm_callback(
-                self._moved_timer, lambda: self.arm_movement_complete(home)
-            ),
-        )
-
-    def arm_callback(self, timer: Timer, callback: Callable[[], None]):
-        if self.position_arm_publisher.get_subscription_count() == 0:
-            return
-
-        self.destroy_timer(timer)
-        callback()
-
-    def arm_movement_complete(self, home: bool):
-        self._is_moving = False
-        self.publish_ready(home)
-
-    def publish_ready(self, ready: bool):
-        msg = Bool()
-        msg.data = ready
-        self.arm_ready_publisher.publish(msg)
+        try:
+            await future
+        finally:
+            self.destroy_timer(timer)
 
 
 def main(args=None):
     rclpy.init(args=args)
     node = ArmController()
 
+    executor = SingleThreadedExecutor()
+    executor.add_node(node)
+    executor.create_task(node.viewing_arm_position)
+
     try:
-        rclpy.spin(node)
+        executor.spin()
 
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
 
     finally:
+        executor.shutdown()
         if node is not None:
             node.destroy_node()
         rclpy.try_shutdown()
