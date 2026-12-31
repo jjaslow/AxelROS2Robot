@@ -23,77 +23,104 @@ class ArmController(Node):
             ArmJoints, "/arm6_joints", 10
         )
 
-        self.control_subscription = self.create_subscription(
-            String,
-            "/color_picker/instruction",
-            self.arm_instruction_callback,
-            ready_qos,
+        self.at_destination_subscription = self.create_subscription(
+            String, "/robot_arrived", self.arm_instruction_callback, 10
         )
 
-        self.arm_executor = self.executor
+        self.drop_instruction_subscription = self.create_subscription(
+            String, "/arm_instruction", self.arm_instruction_callback, 10
+        )
 
+        self._arm_connected_once = False
         self._is_moving = False
+        self.publish_arm_state(ArmState.INITIALIZING)
         self.ARM_MOVE_TIME_MS = 1500
         self.ARM_SETTLE_TIME_MS = 500
 
     def arm_instruction_callback(self, instruction: String):
-        if self.arm_executor is None:
+        executor = self.executor
+
+        if executor is None:
             self.get_logger().error("No executor available")
             return
 
-        if instruction == "drop":
-            self.arm_executor.create_task(self.drop_block)
-        elif instruction == "grab":
-            self.arm_executor.create_task(self.grab_block)
+        if instruction.data == "drop":
+            if self._arm_state != ArmState.HOLDING_BLOCK:
+                return
+
+            self.publish_arm_state(
+                ArmState.DROPPING_BLOCK
+            )  # publish immediately to guard UI
+            executor.create_task(self.drop_block)
+        elif instruction.data == "grab":
+            if self._arm_state != ArmState.IN_VIEWING_POSITION:
+                return
+
+            self.publish_arm_state(
+                ArmState.GRABBING_BLOCK
+            )  # publish immediately to guard UI
+            executor.create_task(self.grab_block)
         else:
-            # Im leveraging the same Topic for color selction and drop, so selection is meant
-            # to message the movement, not here. Ill publish from move when we get there
+            self.get_logger().warn(
+                f"Unexpected Arm Instruction Received: {instruction.data}"
+            )
             return
 
+    def publish_arm_state(self, state: int):
+        self._arm_state = state
+        self.arm_state_publisher.publish(ArmState(state=state))
+
     async def grab_block(self):
-        # reach
-        position = self.stretch_arm_position()
-        position.joint6 = 60
-        await self.move_arm(position, ArmState.GRABBING_BLOCK)
+        try:
+            # reach
+            position = self.stretch_arm_position()
+            position.joint6 = 60
+            await self.move_arm(position, ArmState.GRABBING_BLOCK)
 
-        # grab
-        position = self.stretch_arm_position()
-        position.joint6 = 170
-        await self.move_arm(position, ArmState.GRABBING_BLOCK, 500)
+            # grab
+            position = self.stretch_arm_position()
+            position.joint6 = 170
+            await self.move_arm(position, ArmState.GRABBING_BLOCK, 500)
 
-        # hold up
-        position.joint1 = 90
-        position.joint2 = 90
-        position.joint3 = 90
-        position.joint4 = 90
-        position.joint5 = 90
-        await self.move_arm(position, ArmState.GRABBING_BLOCK)
+            # hold up
+            position.joint1 = 90
+            position.joint2 = 90
+            position.joint3 = 90
+            position.joint4 = 90
+            position.joint5 = 90
+            await self.move_arm(position, ArmState.GRABBING_BLOCK)
 
-        self.arm_state_publisher.publish(ArmState(state=ArmState.HOLDING_BLOCK))
+            self.publish_arm_state(ArmState.HOLDING_BLOCK)
+
+        except RuntimeError as e:
+            self.get_logger().error(f"Grab failed: {e}")
+            self.publish_arm_state(ArmState.ERROR)
 
     async def drop_block(self):
-        # position for drop
-        position = self.drop_arm_position()
-        position.joint6 = 170
-        await self.move_arm(position, ArmState.DROPPING_BLOCK)
+        try:
+            # position for drop
+            position = self.drop_arm_position()
+            position.joint6 = 170
+            await self.move_arm(position, ArmState.DROPPING_BLOCK)
 
-        # TODO: open gripper to drop
-        position.joint6 = 60
-        await self.move_arm(position, ArmState.DROPPING_BLOCK, 500)
+            # open gripper to drop
+            position.joint6 = 60
+            await self.move_arm(position, ArmState.DROPPING_BLOCK, 500)
 
-        # TODO: move up and around block (to not hit it)
-        position.joint2 = 90
-        await self.move_arm(position, ArmState.DROPPING_BLOCK, 500)
-        await self.viewing_arm_position()
+            # move up and around block (to not hit it)
+            position.joint2 = 90
+            await self.move_arm(position, ArmState.DROPPING_BLOCK, 1000)
+            await self.move_to_viewing_position()
 
-        self.arm_state_publisher.publish(ArmState(state=ArmState.IN_VIEWING_POSITION))
+        except RuntimeError as e:
+            self.get_logger().error(f"Drop failed: {e}")
+            self.publish_arm_state(ArmState.ERROR)
 
     async def move_arm(
         self, position: ArmJoints, state: int, time_ms: int | None = None
     ):
         if self._is_moving:
-            self.get_logger().warn("Arm movement already in progress")
-            return
+            raise RuntimeError("Arm movement already in progress")
 
         if time_ms is None:
             time_ms = self.ARM_MOVE_TIME_MS
@@ -102,10 +129,14 @@ class ArmController(Node):
 
         try:
             while self.position_arm_publisher.get_subscription_count() == 0:
-                self.arm_state_publisher.publish(ArmState(state=ArmState.INITIALIZING))
-                await self.ros_sleep(0.125)
+                if self._arm_connected_once:
+                    raise RuntimeError("Arm subscriber disconnected")
+                else:
+                    self.publish_arm_state(ArmState.INITIALIZING)
+                    await self.ros_sleep(0.125)
 
-            self.arm_state_publisher.publish(ArmState(state=state))
+            self._arm_connected_once = True
+            self.publish_arm_state(state)
 
             position.time = time_ms
             self.position_arm_publisher.publish(position)
@@ -118,19 +149,24 @@ class ArmController(Node):
         finally:
             self._is_moving = False
 
-    async def viewing_arm_position(self):
-        # Other maybe? ros2 topic pub /arm6_joints arm_msgs/msg/ArmJoints
-        #  {"joint1: 90, joint2: -10, joint3: 0, joint4: 160, joint5: 90, joint6: 90, time: 1500"} --once
-        position = ArmJoints()
-        position.joint1 = 90
-        position.joint2 = 75
-        position.joint3 = -55
-        position.joint4 = 125
-        position.joint5 = 90
-        position.joint6 = 90
+    async def move_to_viewing_position(self):
+        try:
+            # Other maybe? ros2 topic pub /arm6_joints arm_msgs/msg/ArmJoints
+            #  {"joint1: 90, joint2: -10, joint3: 0, joint4: 160, joint5: 90, joint6: 90, time: 1500"} --once
+            position = ArmJoints()
+            position.joint1 = 90
+            position.joint2 = 75
+            position.joint3 = -55
+            position.joint4 = 125
+            position.joint5 = 90
+            position.joint6 = 90
 
-        await self.move_arm(position, ArmState.MOVING_TO_VIEWING_POSITION)
-        self.arm_state_publisher.publish(ArmState(state=ArmState.IN_VIEWING_POSITION))
+            await self.move_arm(position, ArmState.MOVING_TO_VIEWING_POSITION)
+            self.publish_arm_state(ArmState.IN_VIEWING_POSITION)
+
+        except RuntimeError as e:
+            self.get_logger().error(f"Move to Position failed: {e}")
+            self.publish_arm_state(ArmState.ERROR)
 
     def stretch_arm_position(self) -> ArmJoints:
         position = ArmJoints()
@@ -173,7 +209,7 @@ def main(args=None):
 
     executor = SingleThreadedExecutor()
     executor.add_node(node)
-    executor.create_task(node.viewing_arm_position)
+    executor.create_task(node.move_to_viewing_position)
 
     try:
         executor.spin()

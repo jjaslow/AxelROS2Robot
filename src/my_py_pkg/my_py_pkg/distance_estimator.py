@@ -1,4 +1,5 @@
 import math
+from collections import deque
 
 import rclpy
 from geometry_msgs.msg import PointStamped
@@ -26,10 +27,13 @@ class DistanceEstimator(Node):
             10,
         )
 
-        # will be distance (ultimately in XZ, but just Z for now) info
         self._publisher = self.create_publisher(
             PointStamped, "/block_detector/distance_estimation", 10
         )
+
+        self.buffer_len: int = 10
+        self.last_ten_horizontal_errors: deque[int] = deque(maxlen=self.buffer_len)
+        self.last_ten_distance: deque[float] = deque(maxlen=self.buffer_len)
 
         self.get_logger().info(
             "Node initialized. Subscribed to /block_detector/detection and publishing to /block_detector/distance_estimation."
@@ -45,25 +49,46 @@ class DistanceEstimator(Node):
             self.publish_invalid_distance(msg.header)
             return
 
-        horizontal_error = (msg.image_width // 2) - msg.block_center_x
-        distance = self.estimate_distance_meters(msg.block_width)
+        new_horizontal_error = (msg.image_width // 2) - msg.block_center_x
+
+        if not self.last_ten_horizontal_errors:  # first entry
+            self.last_ten_horizontal_errors = deque(
+                [new_horizontal_error] * self.buffer_len, maxlen=self.buffer_len
+            )
+        else:
+            self.last_ten_horizontal_errors.append(new_horizontal_error)
+
+        average_horizontal_error = (
+            sum(self.last_ten_horizontal_errors) / self.buffer_len
+        )
+
+        new_distance = self.estimate_distance_meters(msg.block_width)
+
+        if not self.last_ten_distance:  # first entry
+            self.last_ten_distance = deque(
+                [new_distance] * self.buffer_len, maxlen=self.buffer_len
+            )
+        else:
+            self.last_ten_distance.append(new_distance)
+
+        average_distance = sum(self.last_ten_distance) / self.buffer_len
 
         if msg.detected is False:
             # rotate right
             self.publish_distance(0.0, -1.0, msg.header)
             return
 
-        if abs(horizontal_error) > 20:
+        if abs(average_horizontal_error) > 20:
             # rotate towards
-            self.publish_distance(0.0, horizontal_error, msg.header)
+            self.publish_distance(0.0, average_horizontal_error, msg.header)
             return
 
-        if not math.isfinite(distance) or distance <= 0.0:
+        if not math.isfinite(average_distance) or average_distance <= 0.0:
             # self.get_logger().warn("Distance estimation failed.")
             self.publish_invalid_distance(msg.header)
             return
 
-        self.publish_distance(distance, 0.0, msg.header)
+        self.publish_distance(average_distance, 0.0, msg.header)
 
     def estimate_distance_meters(self, block_width_in_pixels) -> float:
         if block_width_in_pixels <= 0:

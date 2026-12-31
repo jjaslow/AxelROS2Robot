@@ -4,7 +4,7 @@ import rclpy
 from cv_bridge import CvBridge, CvBridgeError
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from sensor_msgs.msg import Image
 from std_msgs.msg import String
 
@@ -28,11 +28,12 @@ class BlockDetector(Node):
             qos_profile_sensor_data,
         )
 
+        ready_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.color_subscription = self.create_subscription(
             String,
-            "color_picker/instruction",
+            "/color_picker/instruction",
             self.target_color_callback,
-            10,
+            ready_qos,
         )
 
         self.block_detected_publisher = self.create_publisher(
