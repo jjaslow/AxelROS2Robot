@@ -30,7 +30,7 @@ class BlockDetector(Node):
 
         self.color_subscription = self.create_subscription(
             String,
-            "/block_detector/target_color",
+            "color_picker/instruction",
             self.target_color_callback,
             10,
         )

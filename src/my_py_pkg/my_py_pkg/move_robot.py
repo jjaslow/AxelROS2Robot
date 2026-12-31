@@ -5,8 +5,10 @@ import rclpy
 from geometry_msgs.msg import PointStamped, Twist
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from rclpy.signals import SignalHandlerOptions
 from rclpy.time import Time
+from std_msgs.msg import String
 
 
 class MoveRobot(Node):
@@ -47,6 +49,12 @@ class MoveRobot(Node):
         self._publisher = self.create_publisher(Twist, "/cmd_vel", 10)
         self._timer = self.create_timer(0.1, self.watchDog_timer_callback)
 
+        ready_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+
+        self.at_destination_publisher = self.create_publisher(
+            String, "/color_picker/instruction", ready_qos
+        )
+
         self.get_logger().info(
             "Node initialized. Subscribed to /block_detector/distance_estimation and publishing to /cmd_vel."
         )
@@ -82,6 +90,7 @@ class MoveRobot(Node):
             )  # Move backward at 0.05 m/s if the block is too close
         else:
             twist_msg.linear.x = 0.0  # Stop if the block is at the desired distance
+            self.at_destination_publisher.publish(String(data="grab"))
 
         self._publisher.publish(twist_msg)
 

@@ -27,6 +27,7 @@ endif()
 
 rosidl_generate_interfaces(${PROJECT_NAME}
  "msg/BlockDetection.msg"
+ "msg/ArmState.msg"
  DEPENDENCIES std_msgs
 )
 ament_export_dependencies(rosidl_default_runtime)

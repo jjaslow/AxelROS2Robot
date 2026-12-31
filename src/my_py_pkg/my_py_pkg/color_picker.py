@@ -15,24 +15,19 @@ class ColorPicker(Node):
 
         self._selected_color = "none"
 
-        self.color_selected_publisher = self.create_publisher(
-            String, "/block_detector/target_color", 10
-        )
-
         ready_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 
-        self.subscription = self.create_subscription(
-            Bool,
-            "/arm_controller/ready",
-            self.arm_ready_callback,
-            ready_qos,
+        self.color_selected_publisher = self.create_publisher(
+            String, "/color_picker/instruction", ready_qos
         )
 
         self._arm_ready = False
+        self._arm_holding = False
+        self._drop_requested = False
 
         self.root = root
         self.root.title("Color Selector")
-        self.root.geometry("420x280")
+        self.root.geometry("420x350")
 
         # Main UI panel container
         panel = tk.Frame(root, padx=20, pady=20, bg="#1e1e1e")
@@ -84,18 +79,51 @@ class ColorPicker(Node):
                 font=("Arial", 14, "bold"),
                 width=10,
                 height=2,
-                command=lambda c=name: self.on_select(c),
+                command=lambda c=name: self.on_select_color(c),
             )
             # sticky="nsew" stretches the button to fill its grid cell cleanly
             btn.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
             self.buttons[name] = btn
 
+        self.drop_button = tk.Button(
+            btn_frame,
+            text="Drop",
+            bg="#999999",
+            fg="#000000",
+            activebackground="#cccccc",  # Hover & click background color
+            activeforeground="#000000",  # Hover & click text color
+            disabledforeground="#555555",  # Optional: custom disabled text color
+            font=("Arial", 14, "bold"),
+            width=10,
+            height=2,
+            command=lambda c="name": self.on_select_drop(),
+        )
+        self.drop_button.grid(
+            row=2, column=0, columnspan=2, sticky="ew", padx=5, pady=(12, 5)
+        )
+
         self.arm_ready_react(False)
+
+        msg = Bool()
+        msg.data = False
+        self.arm_holding_callback(msg)
+
         self.root.after(20, self.ros_loop)
 
     def arm_ready_callback(self, msg: Bool):
         if msg.data != self._arm_ready:
             self.arm_ready_react(msg.data)
+
+        if not self._arm_holding:
+            self._drop_requested = False
+
+        can_drop = self._arm_holding and not self._drop_requested
+
+        self.drop_button.config(state=tk.NORMAL if can_drop else tk.DISABLED)
+
+    def arm_holding_callback(self, msg: Bool):
+        self._arm_holding = msg.data
+        self.drop_button.config(state=tk.NORMAL if self._arm_holding else tk.DISABLED)
 
     def arm_ready_react(self, ready: bool):
         if not ready:
@@ -112,7 +140,7 @@ class ColorPicker(Node):
         self.update_button_selection()
         self.publish_color()
 
-    def on_select(self, color_name: str):
+    def on_select_color(self, color_name: str):
         if not self._arm_ready:
             return
 
@@ -128,6 +156,12 @@ class ColorPicker(Node):
 
         self.color_selected_publisher.publish(msg)
 
+    def publish_drop(self):
+        msg = String()
+        msg.data = "drop"
+
+        self.color_selected_publisher.publish(msg)
+
     def update_button_selection(self):
         for name, btn in self.buttons.items():
             selected = name.lower() == self._selected_color
@@ -137,6 +171,16 @@ class ColorPicker(Node):
                 borderwidth=5 if selected else 2,
                 text=f"✓ {name}" if selected else name,
             )
+
+    def on_select_drop(self):
+        if not self._arm_holding or self._drop_requested:
+            return
+
+        self._drop_requested = True
+        self.drop_button.config(state=tk.DISABLED)
+        self.status_var.set("Drop requested")
+
+        self.publish_drop()
 
     def ros_loop(self):
         if not rclpy.ok():
