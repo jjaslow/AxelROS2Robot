@@ -109,7 +109,7 @@ class ArmController(Node):
 
             # move up and around block (to not hit it)
             position.joint2 = 90
-            await self.move_arm(position, ArmState.DROPPING_BLOCK, 1000)
+            await self.move_arm(position, ArmState.DROPPING_BLOCK)
             await self.move_to_viewing_position()
 
         except RuntimeError as e:

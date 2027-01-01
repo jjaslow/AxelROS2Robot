@@ -52,7 +52,7 @@ class DistanceEstimator(Node):
             self.reset_buffers()
             # rotate right
             # HACK: we publsh a negative rotation to indicate that the block is not detected, and the robot should rotate right to search for it.
-            # for now, since we have a 20px deadband, -1 otherwise wont be sent so we are fine. But best to use a custom message type to indicate this.
+            # for now, since we have a 10px deadband, -1 otherwise wont be sent so we are fine. But best to use a custom message type to indicate this.
             self.publish_distance(0.0, -1.0, msg.header)
             return
 
@@ -73,7 +73,7 @@ class DistanceEstimator(Node):
         )
         average_distance = sum(self.distance_buffer) / len(self.distance_buffer)
 
-        if abs(average_horizontal_error) > 20:
+        if abs(average_horizontal_error) > 10:
             # rotate towards
             self.publish_distance(0.0, average_horizontal_error, msg.header)
             return

@@ -38,10 +38,10 @@ class MoveRobot(Node):
             ready_qos,
         )
 
-        self.declare_parameter("target_distance_inches", 6.0)
-        self.declare_parameter("distance_tolerance_inches", 0.25)
-        self.declare_parameter("linear_speed", 0.05)
-        self.declare_parameter("angular_speed", 0.25)
+        self.declare_parameter("target_distance_inches", 5.75)
+        self.declare_parameter("distance_tolerance_inches", 0.125)
+        self.declare_parameter("linear_speed", 0.1)
+        self.declare_parameter("angular_speed", 0.35)
 
         self.target_distance_inches: float = (
             self.get_parameter("target_distance_inches")

@@ -160,16 +160,16 @@ class BlockDetector(Node):
             )
             cv2.line(
                 display_frame,
-                ((w // 2) - 20, 0),
-                ((w // 2) - 20, h),
+                ((w // 2) - 10, 0),
+                ((w // 2) - 10, h),
                 (0, 255, 0),
                 1,
                 cv2.LINE_AA,
             )
             cv2.line(
                 display_frame,
-                ((w // 2) + 20, 0),
-                ((w // 2) + 20, h),
+                ((w // 2) + 10, 0),
+                ((w // 2) + 10, h),
                 (0, 255, 0),
                 1,
                 cv2.LINE_AA,
