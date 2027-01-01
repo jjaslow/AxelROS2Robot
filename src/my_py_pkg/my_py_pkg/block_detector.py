@@ -56,7 +56,7 @@ class BlockDetector(Node):
         elif self.target_color_name.lower() == "red":
             self.target_color_value = (0, 0, 255)  # BGR for red
         elif self.target_color_name.lower() == "green":
-            self.target_color_value = (0, 255, 0)  # BGR for green
+            self.target_color_value = (136, 210, 47)  # BGR for green
         elif self.target_color_name.lower() == "blue":
             self.target_color_value = (255, 0, 0)  # BGR for blue
         elif self.target_color_name.lower() == "yellow":
