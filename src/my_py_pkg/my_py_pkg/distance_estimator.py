@@ -31,64 +31,58 @@ class DistanceEstimator(Node):
             PointStamped, "/block_detector/distance_estimation", 10
         )
 
-        self.buffer_len: int = 10
-        self.last_ten_horizontal_errors: deque[int] = deque(maxlen=self.buffer_len)
-        self.last_ten_distance: deque[float] = deque(maxlen=self.buffer_len)
+        self.buffer_len: int = 5
+        self.horizontal_error_buffer: deque[int] = deque(maxlen=self.buffer_len)
+        self.distance_buffer: deque[float] = deque(maxlen=self.buffer_len)
 
         self.get_logger().info(
             "Node initialized. Subscribed to /block_detector/detection and publishing to /block_detector/distance_estimation."
         )
 
     def block_message_callback(self, msg: BlockDetection):
-        # time = msg.header.stamp
-
         if msg.error:
+            self.reset_buffers()
             self.get_logger().warn(
                 "Detection error occurred, cannot estimate distance."
             )
             self.publish_invalid_distance(msg.header)
             return
 
-        new_horizontal_error = (msg.image_width // 2) - msg.block_center_x
-
-        if not self.last_ten_horizontal_errors:  # first entry
-            self.last_ten_horizontal_errors = deque(
-                [new_horizontal_error] * self.buffer_len, maxlen=self.buffer_len
-            )
-        else:
-            self.last_ten_horizontal_errors.append(new_horizontal_error)
-
-        average_horizontal_error = (
-            sum(self.last_ten_horizontal_errors) / self.buffer_len
-        )
-
-        new_distance = self.estimate_distance_meters(msg.block_width)
-
-        if not self.last_ten_distance:  # first entry
-            self.last_ten_distance = deque(
-                [new_distance] * self.buffer_len, maxlen=self.buffer_len
-            )
-        else:
-            self.last_ten_distance.append(new_distance)
-
-        average_distance = sum(self.last_ten_distance) / self.buffer_len
-
         if msg.detected is False:
+            self.reset_buffers()
             # rotate right
+            # HACK: we publsh a negative rotation to indicate that the block is not detected, and the robot should rotate right to search for it.
+            # for now, since we have a 20px deadband, -1 otherwise wont be sent so we are fine. But best to use a custom message type to indicate this.
             self.publish_distance(0.0, -1.0, msg.header)
             return
+
+        new_horizontal_error = (msg.image_width // 2) - msg.block_center_x
+        new_distance = self.estimate_distance_meters(msg.block_width)
+
+        if not math.isfinite(new_distance) or new_distance <= 0.0:
+            # self.get_logger().warn("Distance estimation failed.")
+            self.reset_buffers()
+            self.publish_invalid_distance(msg.header)
+            return
+
+        self.horizontal_error_buffer.append(new_horizontal_error)
+        self.distance_buffer.append(new_distance)
+
+        average_horizontal_error = sum(self.horizontal_error_buffer) / len(
+            self.horizontal_error_buffer
+        )
+        average_distance = sum(self.distance_buffer) / len(self.distance_buffer)
 
         if abs(average_horizontal_error) > 20:
             # rotate towards
             self.publish_distance(0.0, average_horizontal_error, msg.header)
             return
 
-        if not math.isfinite(average_distance) or average_distance <= 0.0:
-            # self.get_logger().warn("Distance estimation failed.")
-            self.publish_invalid_distance(msg.header)
-            return
-
         self.publish_distance(average_distance, 0.0, msg.header)
+
+    def reset_buffers(self):
+        self.horizontal_error_buffer.clear()
+        self.distance_buffer.clear()
 
     def estimate_distance_meters(self, block_width_in_pixels) -> float:
         if block_width_in_pixels <= 0:
